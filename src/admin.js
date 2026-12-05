@@ -7,6 +7,10 @@ import { baseUrl, checkOrigin, clientIp, parseEmails, rateLimited, readCookie } 
 import { mailConfigured, sendAlert, sendInvite } from './mail.js';
 import { deleteObject, putEncrypted, UserError } from './storage.js';
 import { COOKIE, loginUrl, logoutUrl, verifyToken } from './xhostauth.js';
+
+// כניסת מנהל תקפה לכל היותר ADMIN_SESSION_HOURS (ברירת מחדל 12); אחר כך יציאה וכניסה מחדש.
+const ADMIN_SESSION_HOURS = Math.min(24 * 7, Math.max(1, Number(process.env.ADMIN_SESSION_HOURS) || 12));
+let warnedNoIat = false;
 import { bytes, dt, esc, flash, page, STATUS, textToHtml } from './views.js';
 
 export const router = express.Router();
@@ -39,6 +43,11 @@ router.use(async (req, res, next) => {
   try {
     const id = await verifyToken(readCookie(req, COOKIE), req.hostname);
     if (!id) return res.redirect(303, loginUrl(req.originalUrl.startsWith('/admin') && req.method === 'GET' ? req.originalUrl : '/admin'));
+    if (id.issuedAt && Date.now() / 1000 - id.issuedAt > ADMIN_SESSION_HOURS * 3600) {
+      const back = req.method === 'GET' && req.originalUrl.startsWith('/admin') ? req.originalUrl : '/admin';
+      return res.redirect(303, logoutUrl(back)); // אחרי היציאה /admin מפנה שוב לכניסה
+    }
+    if (!id.issuedAt && !warnedNoIat) { warnedNoIat = true; console.warn('xhostd token has no iat/auth_time — admin re-login window not enforced'); }
     if (!admins().includes(id.email)) {
       if (!rateLimited(`denied:${id.email}`, 1, 60 * 60e3)) await audit(id.email, 'admin_denied', { ip: clientIp(req), details: { path: req.path } });
       return res.status(403).send(page('אין הרשאה', `<div class="card"><h1>אין הרשאה</h1><p>החשבון ${esc(id.email)} אינו מורשה.</p><p><a href="${logoutUrl('/')}">החלפת חשבון</a></p></div>`));
@@ -53,17 +62,22 @@ router.use((req, res, next) => (req.method === 'POST' ? checkOrigin(req, res, ne
 
 const meta = (req, extra = {}) => ({ ip: clientIp(req), ...extra });
 
-// יוצר אסימון חדש לנמען (מבטל את הקודם) ומחזיר את הקישור. האסימון הגלוי לא נשמר.
+// יוצר אסימון חדש לנמען (מבטל את הקודם) ומחזיר את הקישור ומועד התפוגה שלו. האסימון הגלוי לא נשמר.
+// הקישור פג אחרי LINK_HOURS (ברירת מחדל 72) או בתפוגת המשלוח — המוקדם מביניהם.
+const LINK_HOURS = Math.min(24 * 365, Math.max(1, Number(process.env.LINK_HOURS) || 72));
 async function rotateLink(recipientId) {
   const token = randomToken();
   // קישור חדש מבטל את הקודם ומאפס את מונה הקודים השגויים (הקפאה שנגרמה ממי שהחזיק בקישור הישן).
-  await q('UPDATE recipients SET token_hash=$1, otp_reset_at=now() WHERE id=$2', [hmac(token), recipientId]);
-  return `${baseUrl()}/r/${token}`;
+  const r = await q(`UPDATE recipients r SET token_hash=$1, otp_reset_at=now(),
+                       token_expires_at = least(now() + make_interval(hours => $3), p.expires_at)
+                     FROM packages p WHERE p.id=r.package_id AND r.id=$2 RETURNING r.token_expires_at`,
+    [hmac(token), recipientId, LINK_HOURS]);
+  return { link: `${baseUrl()}/r/${token}`, expiresAt: r.rows[0].token_expires_at };
 }
 
 async function invite(req, rec, pkg) {
-  const link = await rotateLink(rec.id);
-  await sendInvite(rec.email, link, dt(pkg.expires_at));
+  const { link, expiresAt } = await rotateLink(rec.id);
+  await sendInvite(rec.email, link, dt(expiresAt));
   await q('UPDATE recipients SET last_invite_at=now() WHERE id=$1', [rec.id]);
   await audit(req.admin, 'invite_sent', meta(req, { packageId: pkg.id, recipientId: rec.id, details: { email: rec.email } }));
 }
@@ -198,7 +212,7 @@ router.get('/p/:id', async (req, res, next) => {
     const active = p.status === 'ready' && new Date(p.expires_at) > new Date();
     const rrows = recs.map((r) => `<tr class="${r.revoked_at ? 'dim' : ''}">
 <td dir="ltr">${esc(r.email)}</td>
-<td>${r.revoked_at ? 'בוטל' : r.last_invite_at ? `הוזמן ${dt(r.last_invite_at)}` : 'לא הוזמן'}</td>
+<td>${r.revoked_at ? 'בוטל' : r.last_invite_at ? `הוזמן ${dt(r.last_invite_at)}` : 'לא הוזמן'}${!r.revoked_at && r.token_expires_at ? `<br><span class="muted small">${new Date(r.token_expires_at) > new Date() ? 'הקישור בתוקף עד' : 'הקישור פג ב-'} ${dt(r.token_expires_at)}</span>` : ''}</td>
 <td>${dt(r.last_login)}</td>
 <td>${r.acc ? `${esc(r.acc.full_name)}<br><span class="muted">${dt(r.acc.accepted_at)} · נוסח ${r.acc.consent_version_id}</span>` : '—'}</td>
 <td>${r.n_dl ? `${r.n_dl} · ${dt(r.last_dl)}` : '—'}</td>
@@ -307,12 +321,12 @@ router.post('/r/:rid/link', async (req, res, next) => {
     const r = await loadRec(req, res);
     if (!r) return;
     if (r.revoked_at || !pkgActive(r.pkg)) return res.redirect(303, `/admin/p/${r.package_id}?f=${flashId('הגישה אינה פעילה')}`);
-    const link = await rotateLink(r.id);
+    const { link, expiresAt } = await rotateLink(r.id);
     await audit(req.admin, 'link_generated', meta(req, { packageId: r.package_id, recipientId: r.id, details: { email: r.email } }));
     alert(`${req.admin} הפיק/ה קישור גישה ידני עבור ${r.email}.`, r.package_id);
     res.set('Cache-Control', 'no-store');
     res.locals.render('קישור אישי', `<div class="card narrow"><h1>קישור אישי</h1>
-<p>הקישור עבור <b dir="ltr">${esc(r.email)}</b>. הוא מוצג פעם אחת בלבד וביטל את הקישור הקודם.</p>
+<p>הקישור עבור <b dir="ltr">${esc(r.email)}</b>. הוא מוצג פעם אחת בלבד, ביטל את הקישור הקודם, ובתוקף עד ${dt(expiresAt)}.</p>
 <p>גם עם הקישור, הכניסה דורשת קוד שיישלח לתיבת הדוא"ל של הנמען.</p>
 <input readonly value="${esc(link)}" dir="ltr" class="copy" id="link"><button type="button" data-copy="link">העתקה</button>
 <p><a href="/admin/p/${r.package_id}">חזרה למשלוח</a></p></div>`);

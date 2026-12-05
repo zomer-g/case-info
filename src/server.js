@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { audit, migrate, q } from './db.js';
-import { deleteObject } from './storage.js';
+import { abortStaleMultipart, deleteObject } from './storage.js';
 import { router as adminRouter } from './admin.js';
 import { router as recipientRouter } from './recipient.js';
 import { page } from './views.js';
@@ -59,7 +59,7 @@ app.use((err, _req, res, _next) => {
 
 // ניקוי ושמירת מידע (רץ כל 30 דקות):
 // 1. משלוח שפג תוקפו — הקובץ המוצפן נמחק, וההערה הפנימית מתאפסת.
-// 2. העלאה שנתקעה או נכשלה לפני יותר מ-12 שעות — שאריות באחסון נמחקות.
+// 2. העלאה שנתקעה או נכשלה לפני יותר מ-12 שעות, וחלקי multipart יתומים באחסון — שאריות באחסון נמחקות.
 // 3. תקופת שמירה: 25 חודשים אחרי תפוגת המשלוח נמחקים הנמענים, האישורים, ההורדות
 //    ונתוני המשלוח; רשומות יומן ישנות מ-25 חודשים נמחקות (התקנות: לפחות 24).
 async function cleanup() {
@@ -89,6 +89,10 @@ async function cleanup() {
     await q(`DELETE FROM recipients WHERE package_id IN (${old})`);
     await q(`DELETE FROM packages WHERE id IN (${old})`);
     await q(`DELETE FROM audit_log WHERE at < now() - interval '25 months'`);
+  });
+  await run('multipart', async () => {
+    const n = await abortStaleMultipart(12);
+    if (n) await audit('system', 'multipart_aborted', { details: { count: n } });
   });
   await run('sessions', () => q(`DELETE FROM sessions WHERE expires_at < now() - interval '1 day'`));
   await run('otp', () => q(`DELETE FROM otp_codes WHERE created_at < now() - interval '7 days'`));

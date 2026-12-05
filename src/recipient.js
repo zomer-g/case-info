@@ -18,7 +18,7 @@ export const router = express.Router();
 const form = express.urlencoded({ extended: false, limit: '20kb' });
 
 const closed = (res, status = 404) => res.status(status).send(page('אין גישה', `<div class="card"><h1>הקישור אינו זמין</h1>
-<p>ייתכן שהקישור שגוי, שפג תוקפו, או שהגישה בוטלה. לבירור יש לפנות לשולח.</p></div>`));
+<p>ייתכן שהקישור שגוי, שפג תוקפו (קישור תקף 72 שעות), או שהגישה בוטלה. לקבלת קישור חדש יש לפנות לשולח.</p></div>`));
 
 // נמען בתוקף: לא בוטל, והמשלוח פעיל ובתוקף.
 const ACTIVE = `r.revoked_at IS NULL AND p.status='ready' AND p.expires_at > now()`;
@@ -26,7 +26,7 @@ const ACTIVE = `r.revoked_at IS NULL AND p.status='ready' AND p.expires_at > now
 async function recipientByToken(token) {
   if (!token || token.length < 20 || token.length > 100) return null;
   const r = await q(`SELECT r.*, p.title, p.expires_at FROM recipients r JOIN packages p ON p.id=r.package_id
-                     WHERE r.token_hash=$1 AND ${ACTIVE}`, [hmac(token)]);
+                     WHERE r.token_hash=$1 AND r.token_expires_at > now() AND ${ACTIVE}`, [hmac(token)]);
   return r.rows[0] || null;
 }
 

@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { PassThrough, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { S3Client, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, GetObjectCommand, DeleteObjectCommand, ListMultipartUploadsCommand, AbortMultipartUploadCommand } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { decryptStream, encryptStream, newDataKey, unwrapKey, wrapKey } from './crypto.js';
 
@@ -68,4 +68,28 @@ export async function streamDecrypted(pkg, dest) {
 
 export async function deleteObject(key) {
   if (key) await s3.send(new DeleteObjectCommand({ Bucket, Key: key }));
+}
+
+/**
+ * מבטל העלאות multipart שנפתחו לפני יותר מ-`hours` שעות ולא הושלמו (למשל אם התהליך קרס
+ * באמצע העלאה). החלקים שלהן תופסים מקום באחסון ומכילים מידע מוצפן חלקי. מחזיר כמה בוטלו.
+ */
+export async function abortStaleMultipart(hours = 12) {
+  const cutoff = Date.now() - hours * 3600e3;
+  let aborted = 0;
+  let KeyMarker;
+  let UploadIdMarker;
+  for (let page = 0; page < 20; page++) {
+    const r = await s3.send(new ListMultipartUploadsCommand({ Bucket, Prefix: 'pkg/', KeyMarker, UploadIdMarker }));
+    for (const u of r.Uploads || []) {
+      if (u.Initiated && new Date(u.Initiated).getTime() < cutoff) {
+        await s3.send(new AbortMultipartUploadCommand({ Bucket, Key: u.Key, UploadId: u.UploadId }));
+        aborted++;
+      }
+    }
+    if (!r.IsTruncated) break;
+    KeyMarker = r.NextKeyMarker;
+    UploadIdMarker = r.NextUploadIdMarker;
+  }
+  return aborted;
 }

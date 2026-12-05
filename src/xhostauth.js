@@ -33,7 +33,8 @@ export function verifyToken(token, host, { hosts = allowedHosts(), getKey = jwks
     if (!hosts.includes(h)) return resolve(null);
     jwt.verify(token, getKey, { algorithms: ['RS256'], issuer: ISS, audience: h }, (err, claims) => {
       if (err || !claims?.email || claims.email_verified === false) return resolve(null);
-      resolve({ email: String(claims.email).toLowerCase(), name: claims.name || null });
+      // iat/auth_time — מתי האסימון הונפק (שניות); משמש לאכיפת כניסה מחדש בממשק הניהול.
+      resolve({ email: String(claims.email).toLowerCase(), name: claims.name || null, issuedAt: Number(claims.auth_time || claims.iat) || null });
     });
   });
 }

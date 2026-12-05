@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS recipients (
 );
 
 ALTER TABLE recipients ADD COLUMN IF NOT EXISTS otp_reset_at timestamptz;
+-- לקישור ההזמנה תוקף משלו (LINK_HOURS), קצר מתוקף המשלוח. קישורים ישנים בלי תוקף מקבלים 72 שעות מההזמנה.
+ALTER TABLE recipients ADD COLUMN IF NOT EXISTS token_expires_at timestamptz;
+UPDATE recipients SET token_expires_at = coalesce(last_invite_at, created_at) + interval '72 hours'
+  WHERE token_expires_at IS NULL AND token_hash IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS otp_codes (
   id            bigserial PRIMARY KEY,
