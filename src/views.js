@@ -36,21 +36,22 @@ export function page(title, body, { admin = null, script = false, path = '' } = 
 <link rel="stylesheet" href="/static/app.css">
 ${script ? '<script src="/static/app.js" defer></script>' : ''}
 </head><body>
+<a class="skip" href="#main">דילוג לתוכן</a>
 <header class="top"><div class="wrap">
   <a class="logo" href="${SITE}" rel="noopener"><b>זומר</b><i aria-hidden="true">|</i><span>משפט · טכנולוגיה · מידע</span></a>
   ${nav}
 </div></header>
 <div class="band"><div class="wrap"><span class="rule" aria-hidden="true"></span><div class="title">העברת חומרים מאובטחת</div>
 <p>${admin ? 'ממשק ניהול' : 'גישה אישית ומוצפנת לחומרים שנשלחו אליך'}</p></div></div>
-<main class="wrap">${body}</main>
+<main class="wrap" id="main" tabindex="-1">${body}</main>
 <footer class="foot"><div class="wrap">
   <span><span class="lock" aria-hidden="true">🔒</span> הקבצים מוצפנים, והגישה אישית ומתועדת</span>
-  <span class="links"><a href="${SITE}">z-g.co.il</a><a href="${SITE}/privacy">מדיניות פרטיות</a><a href="mailto:Office@z-g.co.il">Office@z-g.co.il</a></span>
+  <nav class="links" aria-label="קישורים כלליים"><a href="/privacy">פרטיות ואבטחת מידע</a><a href="/accessibility">הצהרת נגישות</a><a href="${SITE}">z-g.co.il</a><a href="mailto:Office@z-g.co.il">Office@z-g.co.il</a></nav>
 </div></footer>
 </body></html>`;
 }
 
-export const flash = (msg, kind = 'ok') => (msg ? `<div class="flash ${kind}">${esc(msg)}</div>` : '');
+export const flash = (msg, kind = 'ok') => (msg ? `<div class="flash ${kind}" role="${kind === 'err' ? 'alert' : 'status'}">${esc(msg)}</div>` : '');
 
 /** מציב ערכים בנוסח האישור ומחזיר טקסט גלוי (נשמר כפי שהוא ברשומת האישור). */
 export function renderConsentText(body, vars) {

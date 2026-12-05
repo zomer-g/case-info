@@ -124,7 +124,7 @@ router.get('/new', (req, res) => {
 <label class="check"><input type="checkbox" name="send" value="1" checked> לשלוח הזמנות בדוא"ל מיד</label>
 <label>קובץ ZIP (עד ${Math.round(MAX_BYTES / 1024 / 1024)} MB)<input name="file" type="file" accept=".zip,application/zip" required></label>
 <button class="gold">הצפנה והעלאה</button>
-<progress hidden max="100" value="0"></progress><div class="status muted"></div>
+<progress hidden max="100" value="0" aria-label="התקדמות ההעלאה"></progress><div class="status muted" role="status" aria-live="polite"></div>
 </form>`);
 });
 
@@ -236,7 +236,7 @@ ${p.status === 'ready' ? `<div class="row gap">
 </div>` : ''}
 ${['ready', 'revoked', 'expired', 'failed'].includes(p.status) ? `<form method="post" action="/admin/p/${p.id}/delete"><button class="danger small" data-confirm="למחוק לצמיתות את הקובץ המוצפן? לא ניתן לשחזר. רשומות האישור והיומן יישמרו.">מחיקת הקובץ לצמיתות</button></form>` : ''}
 <h2>נמענים</h2>
-<table><thead><tr><th>דוא"ל</th><th>הזמנה</th><th>כניסה אחרונה</th><th>אישור הנוסח</th><th>הורדות</th><th></th></tr></thead><tbody>${rrows}</tbody></table>
+<table><thead><tr><th>דוא"ל</th><th>הזמנה</th><th>כניסה אחרונה</th><th>אישור הנוסח</th><th>הורדות</th><th><span class="sr-only">פעולות</span></th></tr></thead><tbody>${rrows}</tbody></table>
 ${active ? `<form method="post" action="/admin/p/${p.id}/recipients" class="card stack">
 <label>הוספת נמענים — כתובת בכל שורה<textarea name="emails" rows="3" dir="ltr" required></textarea></label>
 <label class="check"><input type="checkbox" name="send" value="1" checked> לשלוח הזמנות מיד</label>

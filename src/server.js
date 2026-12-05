@@ -4,6 +4,7 @@ import { audit, migrate, q } from './db.js';
 import { abortStaleMultipart, deleteObject } from './storage.js';
 import { router as adminRouter } from './admin.js';
 import { router as recipientRouter } from './recipient.js';
+import { router as infoRouter } from './info.js';
 import { page } from './views.js';
 
 const app = express();
@@ -47,6 +48,7 @@ app.get('/healthz', (_req, res) => res.json({ ok: true }));
 app.get('/', (_req, res) => res.send(page('העברת חומרים מאובטחת', `<div class="card narrow"><h1>העברת חומרים מאובטחת</h1>
 <p>הגישה לאתר היא באמצעות קישור אישי שנשלח בדוא"ל בלבד.</p></div>`)));
 
+app.use(infoRouter);
 app.use(recipientRouter);
 app.use('/admin', adminRouter);
 

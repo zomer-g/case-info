@@ -66,7 +66,7 @@ router.get('/access', async (req, res, next) => {
 <h1>אימות זהות</h1>
 ${flash(err, 'err')}${sent && !err ? flash(`נשלח קוד אימות לכתובת ${maskEmail(rec.email)}`) : ''}
 <p>לצורך הגישה יישלח קוד חד-פעמי לכתובת <b dir="ltr">${esc(maskEmail(rec.email))}</b>.</p>
-<p class="muted small">לצורכי אבטחה ותיעוד נשמרים: כתובת הדוא"ל, השם שיוזן באישור, כתובת IP, סוג הדפדפן ומועדי הכניסה וההורדה — עד 25 חודשים. הדוא"ל נשלח באמצעות ספק דיוור חיצוני (Resend). <a href="https://www.z-g.co.il/privacy">מדיניות הפרטיות</a></p>
+<p class="muted small">לצורכי אבטחה ותיעוד נשמרים: כתובת הדוא"ל, השם שיוזן באישור, כתובת IP, סוג הדפדפן ומועדי הכניסה וההורדה — עד 25 חודשים. הדוא"ל נשלח באמצעות ספק דיוור חיצוני (Resend). <a href="/privacy">פרטיות ואבטחת מידע</a></p>
 <form method="post" action="/access/send"><button class="${sent ? 'secondary' : 'gold'}">${sent ? 'שליחת קוד חדש' : 'שלחו לי קוד'}</button></form>
 ${sent ? `<form method="post" action="/access/verify" class="stack">
 <label>קוד בן 6 ספרות<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus dir="ltr" class="code"></label>
