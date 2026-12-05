@@ -1,0 +1,24 @@
+{
+  "name": "case-info",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "העברה מאובטחת של חומרי חקירה לנמענים מורשים, עם אישור נוסח לפני הורדה",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1185.0",
+    "@aws-sdk/lib-storage": "3.1185.0",
+    "busboy": "1.6.0",
+    "express": "4.22.3",
+    "jsonwebtoken": "9.0.2",
+    "jwks-rsa": "3.1.0",
+    "pg": "8.13.1"
+  }
+}
